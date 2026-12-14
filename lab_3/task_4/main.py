@@ -8,7 +8,7 @@ if __name__ == "__main__":
     dest_X = 2.0
 
     for i in range(1, len(X)-1):
-        if X[i-1] <= dest_X and dest_X <= X[i]:
+        if X[i-1] <= dest_X and dest_X <= X[i]:  # noqa: PLR1716
             dy_left = (Y[i] - Y[i-1]) / (X[i] - X[i-1])
             dy_right = (Y[i+1] - Y[i]) / (X[i+1] - X[i])
             half_ddy = (dy_right - dy_left) / (X[i+1] - X[i-1])
