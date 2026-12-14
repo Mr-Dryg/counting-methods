@@ -1,12 +1,21 @@
 """
 Замена: z = y'  ->  y' = z,
                      z' = [x(2x+1) z - (2x+1) y] / [x^2 (x+1)]
+
+Контроль шага для метода Рунге-Кутты 4-го порядка (формула (4.17) методички):
+    theta1 = |(K3 - K2) / (K2 - K1)|,   theta2 = |(L3 - L2) / (L2 - L1)|
+    theta ~ несколько сотых      -> шаг подобран верно, продолжаем с тем же h
+    theta > 0.1                  -> шаг уменьшить (текущий шаг пересчитывается)
+    theta < 0.01                 -> шаг можно увеличить
 """
 import math
 
 A, B = 1.0, 2.0
 Y0, Z0 = 2.0, 4.0 # y(1), y'(1)
 H_DEFAULT = 0.1
+
+THETA_MAX = 0.1    # больше -> уменьшаем шаг
+THETA_MIN = 0.01   # меньше -> увеличиваем шаг
 
 
 def f(x, y, z):
@@ -44,13 +53,34 @@ def euler(h):
     return xs, y
 
 
-def rk4_step(x, u, h):
-    """Один шаг метода Рунге-Кутты 4-го порядка"""
+def rk4_step_k(x, u, h):
+    """Один шаг метода Рунге-Кутты 4-го порядка.
+    Возвращает новое значение u и коэффициенты k1, k2, k3
+    (k[0] = K_i для y, k[1] = L_i для z), нужные для контроля шага."""
     k1 = [h * v for v in F(x, u)]
     k2 = [h * v for v in F(x + h / 2, (u[0] + k1[0] / 2, u[1] + k1[1] / 2))]
     k3 = [h * v for v in F(x + h / 2, (u[0] + k2[0] / 2, u[1] + k2[1] / 2))]
     k4 = [h * v for v in F(x + h, (u[0] + k3[0], u[1] + k3[1]))]
-    return tuple(u[i] + (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) / 6 for i in range(2))
+    u_new = tuple(u[i] + (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) / 6 for i in range(2))
+    return u_new, k1, k2, k3
+
+
+def rk4_step(x, u, h):
+    """Один шаг метода Рунге-Кутты 4-го порядка"""
+    return rk4_step_k(x, u, h)[0]
+
+
+def thetas(k1, k2, k3):
+    """Параметры контроля шага (4.17): theta_i = |(k3_i - k2_i) / (k2_i - k1_i)|."""
+    res = []
+    for i in range(2):
+        num = abs(k3[i] - k2[i])
+        den = abs(k2[i] - k1[i])
+        if den < 1e-300:
+            res.append(0.0 if num < 1e-300 else math.inf)
+        else:
+            res.append(num / den)
+    return res
 
 
 def runge_kutta4(h):
@@ -61,6 +91,37 @@ def runge_kutta4(h):
         u = rk4_step(xs[k], u, h)
         y.append(u[0])
     return xs, y
+
+
+def runge_kutta4_adaptive(h0, hmin=1e-6, hmax=None):
+    if hmax is None:
+        hmax = B - A
+    x, u, h = A, (Y0, Z0), h0
+    xs, ys, log = [x], [u[0]], []
+    while B - x > 1e-12:
+        h = min(h, B - x)                       # последний шаг ровно в точку B
+        rejected = 0
+        while True:
+            u_new, k1, k2, k3 = rk4_step_k(x, u, h)
+            th1, th2 = thetas(k1, k2, k3)
+            th = max(th1, th2)
+            if th > THETA_MAX and h / 2 >= hmin:
+                h /= 2                          # шаг велик: уменьшаем и пересчитываем
+                rejected += 1
+                continue
+            break
+        if th < THETA_MIN:
+            action, h_next = "увеличить", min(2 * h, hmax)
+        elif th > THETA_MAX:
+            action, h_next = "h<hmin", h
+        else:
+            action, h_next = "оставить", h
+        x_new = B if B - (x + h) < 1e-12 else x + h
+        log.append((x, h, th1, th2, rejected, action))
+        x, u, h = x_new, u_new, h_next
+        xs.append(x)
+        ys.append(u[0])
+    return xs, ys, log
 
 
 def adams4(h):
@@ -127,6 +188,24 @@ def analyse(name, method, p, h):
     return xs, yh, max_exact_h
 
 
+def report_adaptive(h0):
+    xs, ys, log = runge_kutta4_adaptive(h0)
+    print("=" * 96)
+    print(f"Метод Рунге-Кутты 4-го порядка с контролем шага по theta (4.17), h0 = {h0}")
+    print(f"Пороги: theta > {THETA_MAX} -> уменьшить шаг, theta < {THETA_MIN} -> увеличить")
+    print("=" * 96)
+    print(f"{'шаг':>3} {'x_k':>9} {'h':>10} {'theta1':>10} {'theta2':>10} "
+          f"{'откл.':>6} {'решение':>10} {'y':>14} {'|y - y*|':>10}")
+    for i, (x, h, th1, th2, rej, action) in enumerate(log):
+        print(f"{i:>3} {x:>9.5f} {h:>10.5f} {th1:>10.3e} {th2:>10.3e} "
+              f"{rej:>6} {action:>10} {ys[i + 1]:>14.9f} "
+              f"{abs(ys[i + 1] - exact(xs[i + 1])):>10.3e}")
+    err = max(abs(y - exact(x)) for x, y in zip(xs, ys))
+    print("-" * 96)
+    print(f"Число шагов: {len(log)},  max |y - y_точн| = {err:.3e}\n")
+    return xs, ys
+
+
 def main():
     h = 0.25
 
@@ -139,6 +218,9 @@ def main():
     print("Итог: максимальная погрешность относительно точного решения (шаг h)")
     for name, err in summary:
         print(f"  {name:<36} {err:.3e}")
+    print()
+
+    xa, ya = report_adaptive(h)
 
     import matplotlib.pyplot as plt
     plt.figure(figsize=(8, 5))
@@ -147,6 +229,7 @@ def main():
     for (name, method, _), st in zip(METHODS, ["o--", "s--", "^--"]):
         xs, ys = method(h)
         plt.plot(xs, ys, st, markersize=4, label=name)
+    plt.plot(xa, ya, "d:", markersize=4, label="РК4 с контролем шага")
     plt.grid(True)
     plt.legend()
     plt.xlabel("x")
