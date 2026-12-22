@@ -68,7 +68,7 @@ if __name__ == "__main__":
         [1, 3, 1],
         [1, 1, 4],
         [4, 3, 1]
-    ])
+    ], dtype=float)
     eps = 0.01
     res, iters = eigenvalue(A, eps)
     print("lambda: ", ", ".join(res.astype(str)))

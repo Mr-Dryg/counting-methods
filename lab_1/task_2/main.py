@@ -37,7 +37,7 @@ def dtma(A: list[list[float]], d: list[float]) -> list[float]:
 if __name__ == "__main__":
     # n = int(input("n = "))
     n = 5
-    print("A:")
+    # print("A:")
     # A = [list(map(float, input().split(" "))) for _ in range(n)]
     A = [
         [6, 3, 0, 0, 0],
@@ -46,7 +46,7 @@ if __name__ == "__main__":
         [0, 0, 2, -9, -6],
         [0, 0, 0, -4, 5]
     ]
-    print("b:")
+    # print("b:")
     # b = list(map(float, input().split(" ")))
     b = [0, -99, -107, 5, -6]
     x = dtma(A, b)
